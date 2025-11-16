@@ -1,0 +1,161 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  supabaseId    String   @unique // Supabase auth user ID
+  fullName      String
+  country       String
+  languages     String[] // Array of languages spoken
+  university    String
+  highSchool    String?
+  major         String?
+  hobbies       String[] // Array of hobbies/interests
+  profilePicture String? // URL to profile picture
+  bio           String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  sentFriendRequests     FriendRequest[] @relation("SenderRequests")
+  receivedFriendRequests FriendRequest[] @relation("ReceiverRequests")
+  sentMessages           ChatMessage[]   @relation("SenderMessages")
+  chatRooms              ChatRoomMember[]
+  communityMemberships   CommunityMember[]
+  createdEvents          Event[]         @relation("EventCreator")
+  eventParticipants      EventParticipant[]
+
+  @@index([email])
+  @@index([country])
+  @@index([university])
+}
+
+model FriendRequest {
+  id        String   @id @default(uuid())
+  senderId  String
+  receiverId String
+  status    String   @default("pending") // pending, accepted, rejected
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sender   User @relation("SenderRequests", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User @relation("ReceiverRequests", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([senderId, receiverId])
+  @@index([senderId])
+  @@index([receiverId])
+  @@index([status])
+}
+
+model ChatRoom {
+  id        String   @id @default(uuid())
+  type      String   @default("direct") // direct, community
+  name      String?  // For community chats
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members   ChatRoomMember[]
+  messages  ChatMessage[]
+  communityId String? @unique
+  community Community? @relation("CommunityChat", fields: [communityId], references: [id])
+}
+
+model ChatRoomMember {
+  id        String   @id @default(uuid())
+  userId    String
+  chatRoomId String
+  joinedAt  DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chatRoom ChatRoom @relation(fields: [chatRoomId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, chatRoomId])
+  @@index([userId])
+  @@index([chatRoomId])
+}
+
+model ChatMessage {
+  id         String   @id @default(uuid())
+  chatRoomId String
+  senderId   String
+  content    String
+  createdAt  DateTime @default(now())
+
+  chatRoom ChatRoom @relation(fields: [chatRoomId], references: [id], onDelete: Cascade)
+  sender   User     @relation("SenderMessages", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([chatRoomId])
+  @@index([createdAt])
+}
+
+model Community {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  type        String   // country, language, interest
+  value       String   // e.g., "Rwanda", "Spanish", "Basketball"
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members     CommunityMember[]
+  chatRoom    ChatRoom?         @relation("CommunityChat")
+
+  @@unique([type, value])
+  @@index([type])
+}
+
+model CommunityMember {
+  id          String   @id @default(uuid())
+  userId      String
+  communityId String
+  joinedAt    DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, communityId])
+  @@index([userId])
+  @@index([communityId])
+}
+
+model Event {
+  id          String   @id @default(uuid())
+  title       String
+  description String
+  location    String
+  date        DateTime
+  creatorId   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  creator     User              @relation("EventCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  participants EventParticipant[]
+
+  @@index([date])
+  @@index([creatorId])
+}
+
+model EventParticipant {
+  id        String   @id @default(uuid())
+  eventId   String
+  userId    String
+  joinedAt  DateTime @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, userId])
+  @@index([eventId])
+  @@index([userId])
+}
+
